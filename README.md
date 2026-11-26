@@ -42,6 +42,7 @@ default:
     NB_SCENE=../nb-lib/demos/onnx_digits.ncl cargo run --bin bevy
     NB_SCENE=../nb-lib/demos/onnx_mnist.ncl cargo run --bin bevy
     NB_SCENE=../nb-lib/demos/onnx_mnist_neurons.ncl cargo run --release --bin bevy
+    NB_SCENE=../nb-lib/demos/retina_cnn.ncl cargo run --release --bin bevy
     NB_SIM_DT=1e-5 NB_SIM_BACKEND=cpu NB_SCENE=../nb-lib/demos/stdp_pairing.ncl cargo run --release --bin bevy
 
 `onnx_clamp.ncl` couples an ONNX model (`models/voltage_clamp.onnx`) to the
@@ -71,6 +72,16 @@ right-drag lowers it); the model samples their voltages each run. One
 channel of its last pooling layer drives the dendrite tips of each of four
 Allen Institute cells through `hidden` taps, and the class probabilities
 drive ten more. It has about 2,600 segments, so run it with `--release`.
+
+`retina_cnn.ncl` puts a graded biological retina in front of the CNN:
+cones that hyperpolarize with light, horizontal cells whose feedback forms
+the receptive-field surround, sign-inverting ON bipolars and spiking ON
+ganglion cells. One copy of the CNN reads the cones and another the
+bipolars, each driving a row of ten digit cells. The canvas window's
+live `brightness`, `background` and `gradient` sliders, and the `feedback`
+parameter, show where the retina's preprocessing helps the CNN (a dim
+digit under a shadow) and where it hurts (a bright gray field saturates
+the bipolars).
 
 `neurons/allen_656411100.ncl` is a human cortical neuron from the Allen
 Cell Types Database (specimen 656411100,
