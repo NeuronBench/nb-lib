@@ -54,7 +54,9 @@ save(
 #   ll     = decay * ll_prev + (1 - decay) * mean_i |v_i - v_prev_i|
 #   alarm  = sigmoid(sharpness * (ll - threshold_mv))
 #   burst  = max(alarm, hold * burst_prev)
-#   stim_j = burst * enabled            (one per interneuron)
+#   stim_j = burst * clip(enabled, 0, 1)   (one per interneuron)
+#
+# `enabled` can be a constant or a live `Switch` input.
 #
 # Inputs:  v_mv [1, N] (Voltages), v_prev [1, N] (Feedback of v_next),
 #          ll_prev [1, 1] (Feedback of ll), burst_prev [1, 1] (Feedback of
@@ -71,6 +73,8 @@ def seizure_detector(n, m):
         numpy_helper.from_array(np.ones((1, n), np.float32), "ones_n"),
         numpy_helper.from_array(np.ones((1, m), np.float32), "ones_m"),
         numpy_helper.from_array(np.ones((1, 1), np.float32), "one"),
+        numpy_helper.from_array(np.array(0.0, np.float32), "clip_lo"),
+        numpy_helper.from_array(np.array(1.0, np.float32), "clip_hi"),
     ]
     nodes = [
         # |v - v_prev| without Abs: relu(v - v_prev) + relu(v_prev - v).
@@ -93,7 +97,8 @@ def seizure_detector(n, m):
         helper.make_node("Sub", ["alarm", "held"], ["rise_above"]),
         helper.make_node("Relu", ["rise_above"], ["topped_up"]),
         helper.make_node("Add", ["held", "topped_up"], ["burst"]),
-        helper.make_node("Mul", ["burst", "enabled"], ["gated"]),
+        helper.make_node("Clip", ["enabled", "clip_lo", "clip_hi"], ["switch"]),
+        helper.make_node("Mul", ["burst", "switch"], ["gated"]),
         helper.make_node("MatMul", ["gated", "ones_m"], ["stim"]),
         # The voltages again, as an output to feed back (not an Identity,
         # which the importer drops).
@@ -139,6 +144,10 @@ def seizure_detector(n, m):
             assert alarm[0, 0] < 0.01 and 0.3 < burst[0, 0] < 0.95, (alarm, burst)
             held = burst[0, 0]
     assert burst[0, 0] < held, (burst, held)
+    # A switch painted below 0 stimulates nothing, rather than negatively.
+    stim, *_ = ref.run(None, dict(v_mv=v, v_prev=v_prev, ll_prev=ll, burst_prev=np.ones((1, 1), np.float32),
+                                  **{**consts, "enabled": np.array([[-1.0]], np.float32)}))
+    assert np.all(stim == 0), stim
 
 
 seizure_detector(16, 4)
