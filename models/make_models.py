@@ -40,3 +40,105 @@ save(
     outputs=[("drive", [1, 1])],
     doc="Soft voltage clamp: drive = tanh(gain_per_mv * (target_mv - v_mv)).",
 )
+
+
+# A line-length seizure detector driving inhibitory interneurons, as in
+# responsive neurostimulation: the feature is the mean absolute voltage
+# change of N cells since the last run, smoothed by a leaky integrator whose
+# state comes back through a Feedback input. The alarm is a sigmoid of the
+# smoothed line length against a threshold. Like a responsive stimulator's
+# fixed-length burst, the stimulation then holds: it follows the alarm up at
+# once and decays by `hold` per run after it clears, so a few cells left
+# firing don't rebuild the storm. It drives M interneurons.
+#
+#   ll     = decay * ll_prev + (1 - decay) * mean_i |v_i - v_prev_i|
+#   alarm  = sigmoid(sharpness * (ll - threshold_mv))
+#   burst  = max(alarm, hold * burst_prev)
+#   stim_j = burst * enabled            (one per interneuron)
+#
+# Inputs:  v_mv [1, N] (Voltages), v_prev [1, N] (Feedback of v_next),
+#          ll_prev [1, 1] (Feedback of ll), burst_prev [1, 1] (Feedback of
+#          burst), and [1, 1] Constants threshold_mv, sharpness, decay,
+#          hold, enabled.
+# Outputs: stim [1, M] (InjectCurrent), v_next, ll, burst and alarm
+#          (Ignore; v_next, ll and burst are fed back).
+def seizure_detector(n, m):
+    import numpy as np
+    from onnx import numpy_helper
+
+    inits = [
+        numpy_helper.from_array(np.full((n, 1), 1.0 / n, np.float32), "mean_over_cells"),
+        numpy_helper.from_array(np.ones((1, n), np.float32), "ones_n"),
+        numpy_helper.from_array(np.ones((1, m), np.float32), "ones_m"),
+        numpy_helper.from_array(np.ones((1, 1), np.float32), "one"),
+    ]
+    nodes = [
+        # |v - v_prev| without Abs: relu(v - v_prev) + relu(v_prev - v).
+        helper.make_node("Sub", ["v_mv", "v_prev"], ["rise"]),
+        helper.make_node("Sub", ["v_prev", "v_mv"], ["fall"]),
+        helper.make_node("Relu", ["rise"], ["rise_pos"]),
+        helper.make_node("Relu", ["fall"], ["fall_pos"]),
+        helper.make_node("Add", ["rise_pos", "fall_pos"], ["abs_change"]),
+        helper.make_node("MatMul", ["abs_change", "mean_over_cells"], ["line_length"]),
+        # ll = decay * ll_prev + (1 - decay) * line_length
+        helper.make_node("Mul", ["decay", "ll_prev"], ["kept"]),
+        helper.make_node("Sub", ["one", "decay"], ["gain"]),
+        helper.make_node("Mul", ["gain", "line_length"], ["added"]),
+        helper.make_node("Add", ["kept", "added"], ["ll"]),
+        helper.make_node("Sub", ["ll", "threshold_mv"], ["excess"]),
+        helper.make_node("Mul", ["excess", "sharpness"], ["logit"]),
+        helper.make_node("Sigmoid", ["logit"], ["alarm"]),
+        # max(alarm, held) without Max: held + relu(alarm - held).
+        helper.make_node("Mul", ["hold", "burst_prev"], ["held"]),
+        helper.make_node("Sub", ["alarm", "held"], ["rise_above"]),
+        helper.make_node("Relu", ["rise_above"], ["topped_up"]),
+        helper.make_node("Add", ["held", "topped_up"], ["burst"]),
+        helper.make_node("Mul", ["burst", "enabled"], ["gated"]),
+        helper.make_node("MatMul", ["gated", "ones_m"], ["stim"]),
+        # The voltages again, as an output to feed back (not an Identity,
+        # which the importer drops).
+        helper.make_node("Mul", ["v_mv", "ones_n"], ["v_next"]),
+    ]
+    scalar = [1, 1]
+    graph = helper.make_graph(
+        nodes,
+        "seizure_detector",
+        [helper.make_tensor_value_info(name, TensorProto.FLOAT, shape) for name, shape in [
+            ("v_mv", [1, n]), ("v_prev", [1, n]), ("ll_prev", scalar), ("burst_prev", scalar),
+            ("threshold_mv", scalar), ("sharpness", scalar), ("decay", scalar), ("hold", scalar), ("enabled", scalar),
+        ]],
+        [helper.make_tensor_value_info(name, TensorProto.FLOAT, shape) for name, shape in [
+            ("stim", [1, m]), ("v_next", [1, n]), ("ll", scalar), ("burst", scalar), ("alarm", scalar),
+        ]],
+        initializer=inits,
+        doc_string=f"Line-length seizure detector over {n} cells driving {m} interneurons.",
+    )
+    model = helper.make_model(graph, opset_imports=[helper.make_opsetid("", 17)])
+    model.ir_version = 8
+    onnx.checker.check_model(model, full_check=True)
+    onnx.save(model, OUT / "seizure_detector.onnx")
+
+    # Check: a quiet then a firing population, run after run.
+    from onnx.reference import ReferenceEvaluator
+
+    ref = ReferenceEvaluator(model)
+    v_prev, ll, burst = np.full((1, n), -70.0, np.float32), np.zeros((1, 1), np.float32), np.zeros((1, 1), np.float32)
+    consts = dict(threshold_mv=np.array([[2.0]], np.float32), sharpness=np.array([[4.0]], np.float32),
+                  decay=np.array([[0.9]], np.float32), hold=np.array([[0.99]], np.float32),
+                  enabled=np.array([[1.0]], np.float32))
+    for run in range(160):
+        firing = 30 <= run < 60
+        v = np.full((1, n), (30.0 if run % 2 else -70.0) if firing else -70.0, np.float32)
+        stim, v_prev, ll, burst, alarm = ref.run(None, dict(v_mv=v, v_prev=v_prev, ll_prev=ll, burst_prev=burst, **consts))
+        if run == 29:
+            assert alarm[0, 0] < 0.01 and stim.shape == (1, m), (alarm, stim.shape)
+        if run == 59:
+            assert alarm[0, 0] > 0.99 and np.allclose(stim, burst[0, 0]) and burst[0, 0] > 0.99, (alarm, burst)
+        if run == 140:
+            # Quiet again: the alarm is off but the burst still holds.
+            assert alarm[0, 0] < 0.01 and 0.3 < burst[0, 0] < 0.95, (alarm, burst)
+            held = burst[0, 0]
+    assert burst[0, 0] < held, (burst, held)
+
+
+seizure_detector(16, 4)

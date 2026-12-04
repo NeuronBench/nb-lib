@@ -43,6 +43,7 @@ default:
     NB_SCENE=../nb-lib/demos/onnx_mnist.ncl cargo run --bin bevy
     NB_SCENE=../nb-lib/demos/onnx_mnist_neurons.ncl cargo run --release --bin bevy
     NB_SCENE=../nb-lib/demos/retina_cnn.ncl cargo run --release --bin bevy
+    NB_SCENE=../nb-lib/demos/seizure_control.ncl cargo run --release --bin bevy
     NB_SIM_DT=1e-5 NB_SIM_BACKEND=cpu NB_SCENE=../nb-lib/demos/stdp_pairing.ncl cargo run --release --bin bevy
 
 `onnx_clamp.ncl` couples an ONNX model (`models/voltage_clamp.onnx`) to the
@@ -82,6 +83,15 @@ live `brightness`, `background` and `gradient` sliders, and the `feedback`
 parameter, show where the retina's preprocessing helps the CNN (a dim
 digit under a shadow) and where it hurts (a bright gray field saturates
 the bipolars).
+
+`seizure_control.ncl` puts an ONNX detector in closed loop with two
+identical recurrent networks of Hodgkin-Huxley cells that a periodic kick
+tips into a self-sustaining storm. `models/seizure_detector.onnx` (made by
+`make_models.py`) computes the line length of the excitatory cells'
+voltages, keeps its smoothing and burst state through `Feedback` inputs,
+and, for the right network only, drives a burst of current into the
+interneurons on detection. The left network storms; the right one stays
+quiet.
 
 `neurons/allen_656411100.ncl` is a human cortical neuron from the Allen
 Cell Types Database (specimen 656411100,
