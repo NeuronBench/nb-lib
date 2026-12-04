@@ -44,6 +44,7 @@ default:
     NB_SCENE=../nb-lib/demos/onnx_mnist_neurons.ncl cargo run --release --bin bevy
     NB_SCENE=../nb-lib/demos/retina_cnn.ncl cargo run --release --bin bevy
     NB_SCENE=../nb-lib/demos/seizure_control.ncl cargo run --release --bin bevy
+    NB_SCENE=../nb-lib/demos/twin_fit.ncl cargo run --release --bin bevy
     NB_SIM_DT=1e-5 NB_SIM_BACKEND=cpu NB_SCENE=../nb-lib/demos/stdp_pairing.ncl cargo run --release --bin bevy
 
 `onnx_clamp.ncl` couples an ONNX model (`models/voltage_clamp.onnx`) to the
@@ -95,6 +96,13 @@ the storm. Paint the `stimulate` canvas to start a seizure by hand; untick
 "controller connected" in the Models window to disconnect the detector (the
 storm then goes on) and tick it to reconnect. A `Switch` or `Slider` model
 input like that one is read live on every run, without reloading the scene.
+
+`twin_fit.ncl` fits a digital twin live: `models/twin_fit.onnx` (made by
+`make_twin_fit.py`, which needs scikit-learn) watches one Hodgkin-Huxley
+cell whose Na and K densities are hidden behind sliders, and sets a second
+cell's densities (`ScaleConductance`) to its running estimate of them, an
+MLP trained on simulated cells reading running averages of the voltage. A
+third cell keeps the default densities, for comparison.
 
 `neurons/allen_656411100.ncl` is a human cortical neuron from the Allen
 Cell Types Database (specimen 656411100,

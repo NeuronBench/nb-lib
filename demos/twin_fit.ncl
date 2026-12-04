@@ -17,9 +17,10 @@
 # sits above each of 16 levels, and of its line length, feeding them back
 # to itself as state, and an MLP trained on 800 simulated cells reads the
 # two scales from them. Its estimates settle within about a second of
-# simulated time, to within a few hundredths; until then B's spiking
-# wanders. Open the Oscilloscope on A, B and C, or the Models window to see
-# the estimate.
+# simulated time and then wobble around the truth by about 0.05; until then
+# B's spiking wanders. With the default densities A fires 5 spikes per ramp
+# from 6 ms, and so does B once fitted, where C fires 4 from 7 ms. Open the
+# Oscilloscope on A, B and C, or the Models window to see the estimate.
 #
 # It was trained on this cell and this stimulus only, with densities in
 # 0.5..1.5: change either and it guesses.

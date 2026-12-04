@@ -119,8 +119,11 @@ def features_over(s_na, s_k, seconds, snapshots):
 rng = np.random.default_rng(0)
 n = 800
 s_na = rng.uniform(LO, HI, n); s_k = rng.uniform(LO, HI, n)
-snaps = [round(1.0 + 0.05 * i, 4) for i in range(11)]
-feats = features_over(s_na, s_k, 1.55, snaps)
+# Snapshots over 1-4 s: the running averages settle by 1 s but keep
+# wandering slowly (spike phase against the 0.5 ms sampling), so the MLP
+# learns to ignore that.
+snaps = [round(1.0 + 0.1 * i, 4) for i in range(31)]
+feats = features_over(s_na, s_k, 4.05, snaps)
 X = np.vstack([feats[s] for s in snaps]); Y = np.tile(np.stack([s_na, s_k], 1), (len(snaps), 1))
 train = np.tile(np.arange(n) < 650, len(snaps))
 
@@ -196,6 +199,6 @@ for sna, sk in tests:
         na, k, f, vn = sess.run(None, dict(v_mv=np.array([[v[0]]], np.float32), decay=np.array([[DECAY]], np.float32), **state))
         state["v_prev"], state["f_prev"] = vn, f
         est.append((t, na[0, 0], k[0, 0]))
-    simulate([sna], [sk], STIM, 1.5, on_frame=on_frame)
+    simulate([sna], [sk], STIM, 4.0, on_frame=on_frame)
     at = lambda T: min(est, key=lambda e: abs(e[0] - T))
-    print(f"truth na {sna} k {sk}: " + "  ".join(f"t={T}s ({at(T)[1]:.2f}, {at(T)[2]:.2f})" for T in (0.25, 0.5, 1.0, 1.5)))
+    print(f"truth na {sna} k {sk}: " + "  ".join(f"t={T}s ({at(T)[1]:.2f}, {at(T)[2]:.2f})" for T in (0.5, 1.0, 2.0, 3.0, 4.0)))
