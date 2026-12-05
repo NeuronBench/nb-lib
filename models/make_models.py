@@ -151,3 +151,46 @@ def seizure_detector(n, m):
 
 
 seizure_detector(16, 4)
+
+
+# Neuromodulation of a thalamic relay, from one arousal level: acetylcholine
+# and noradrenaline close the relay cells' K+ leak and silence the
+# reticular nucleus's rhythmic inhibition as arousal rises, so both scale
+# with sleepiness = 1 - clip(arousal, 0, 1), one value per relay cell (or
+# per reticular synapse).
+#
+# Inputs:  arousal [1, 1] (a live Slider).
+# Outputs: k_leak [1, N] (ScaleConductance of the relay cells' K+ leak),
+#          reticular [1, N] (SynapticGain of the reticular synapses).
+def brain_state(n):
+    import numpy as np
+    from onnx import numpy_helper
+
+    c = lambda name, a: numpy_helper.from_array(np.asarray(a, np.float32), name)
+    graph = helper.make_graph(
+        [
+            helper.make_node("Clip", ["arousal", "zero", "one"], ["awake"]),
+            helper.make_node("Sub", ["one", "awake"], ["sleepiness"]),
+            helper.make_node("MatMul", ["sleepiness", "ones_n"], ["k_leak"]),
+            helper.make_node("MatMul", ["sleepiness", "ones_n"], ["reticular"]),
+        ],
+        "brain_state",
+        [helper.make_tensor_value_info("arousal", TensorProto.FLOAT, [1, 1])],
+        [helper.make_tensor_value_info(n_, TensorProto.FLOAT, [1, n]) for n_ in ("k_leak", "reticular")],
+        initializer=[c("zero", 0.0), c("one", 1.0), c("ones_n", np.ones((1, n)))],
+        doc_string="Thalamic neuromodulation: sleepiness = 1 - clip(arousal, 0, 1) scales the relay cells' K+ leak and the reticular inhibition.",
+    )
+    model = helper.make_model(graph, opset_imports=[helper.make_opsetid("", 17)])
+    model.ir_version = 8
+    onnx.checker.check_model(model, full_check=True)
+    onnx.save(model, OUT / "brain_state.onnx")
+
+    import onnxruntime as ort
+
+    sess = ort.InferenceSession(str(OUT / "brain_state.onnx"))
+    for a, want in [(1.0, 0.0), (0.0, 1.0), (0.25, 0.75), (2.0, 0.0), (-1.0, 1.0)]:
+        k, r = sess.run(None, {"arousal": np.array([[a]], np.float32)})
+        assert k.shape == (1, n) and np.allclose(k, want) and np.allclose(r, want), (a, k[0, 0], r[0, 0])
+
+
+brain_state(28 * 28)
