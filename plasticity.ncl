@@ -162,8 +162,10 @@ let vgcc_receptor = {
   # toward that rate and weakened by every postsynaptic spike, so the
   # synapse settles once the cell fires as asked. Without a target it
   # stays put. Optional: `learning_rate` (default 0.003), `initial_efficacy`
-  # (default 0.1) and `max_weight` (AMPA conductance multiplier at efficacy
-  # 1, default 2).
+  # (default 0.1), `max_weight` (AMPA conductance multiplier at efficacy
+  # 1, default 2) and `binding` (`{ rise_sec, decay_sec }`: how fast the
+  # receptors bind and unbind; without it they follow the cleft at once, so
+  # a spike's current lasts about a millisecond).
   supervised_synapse = fun args =>
     {
       pre_neuron = args.pre_neuron,
@@ -173,7 +175,9 @@ let vgcc_receptor = {
       synapse_membranes = {
         cleft_solution = { k = 5.0e-3, na = 145.0e-3, cl = 110.0e-3, ca = 2.5e-3 },
         presynaptic_pumps = [release],
-        postsynaptic_receptors = [ampa_receptor],
+        postsynaptic_receptors = [
+          if std.record.has_field "binding" args then ampa_receptor & { binding = args.binding } else ampa_receptor,
+        ],
         surface_area_square_mm = 1.0e-6,
         transmitter_concentrations = { glutamate_molar = 1.0e-4, gaba_molar = 0.0 },
         supervised = {
@@ -193,7 +197,8 @@ let vgcc_receptor = {
   # `learning_rate` it learns from a teacher like supervised_synapse, with
   # the sign flipped: it strengthens while the cell fires above its target
   # rate. `strength` is then its conductance multiplier at efficacy 1, and
-  # `initial_efficacy` (default 0.05) where it starts.
+  # `initial_efficacy` (default 0.05) where it starts. `binding` as in
+  # supervised_synapse.
   inhibitory_synapse = fun args =>
     {
       pre_neuron = args.pre_neuron,
@@ -213,7 +218,8 @@ let vgcc_receptor = {
             },
             neurotransmitter_sensitivity = { transmitter = "GABA", concentration_at_half_max_molar = 3.0e-3, slope = 2000.0 },
             plastic = std.record.has_field "learning_rate" args,
-          },
+          }
+          & (if std.record.has_field "binding" args then { binding = args.binding } else {}),
         ],
         surface_area_square_mm = 1.0e-6,
         transmitter_concentrations = { glutamate_molar = 0.0, gaba_molar = 1.0e-4 },

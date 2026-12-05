@@ -46,6 +46,7 @@ default:
     NB_SCENE=../nb-lib/demos/seizure_control.ncl cargo run --release --bin bevy
     NB_SCENE=../nb-lib/demos/twin_fit.ncl cargo run --release --bin bevy
     NB_SCENE=../nb-lib/demos/thalamic_gate.ncl cargo run --release --bin bevy
+    NB_STEPS_PER_FRAME=1000 NB_SCENE=../nb-lib/demos/digits_transfer.ncl cargo run --release --bin bevy
     NB_SIM_DT=1e-5 NB_SIM_BACKEND=cpu NB_SCENE=../nb-lib/demos/stdp_pairing.ncl cargo run --release --bin bevy
 
 `onnx_clamp.ncl` couples an ONNX model (`models/voltage_clamp.onnx`) to the
@@ -120,6 +121,16 @@ Cell Types Database (specimen 656411100,
 1497 points with every branch point and tip kept. Regenerate it, or
 decimate another SWC, with
 `python3 -I neurons/decimate_swc.py neurons/swc/<cell>.swc neurons/<name>.ncl [fraction]`.
+
+`digits_transfer.ncl` is transfer learning from an ANN to realistic
+neurons: `models/digits_binary.onnx` (made by `make_digits_binary.py`,
+which needs scikit-learn) reads 8x8 digits with 32 binary hidden units,
+and a twin with one layer of cells per ANN layer (plus an inhibitory
+partner per cell, for the negative weights) learns from the ANN's hidden
+code and answer as target firing rates, by the ReSuMe spike-timing rule.
+After 9 passes over 300 images the cells alone name 91 of 100 held-out
+digits (the ANN: 98). The file's header has the measurements, how to test,
+and what a traveling wave of inhibition (`wave`) does to learning.
 
 `plasticity.ncl` builds glutamatergic synapses that learn from calcium:
 AMPA receptors (the plastic part), NMDA receptors with Mg2+ block and slow
