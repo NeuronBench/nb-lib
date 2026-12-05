@@ -18,7 +18,10 @@
 #   cortical cell's voltage tracks its relay cell's firing rate.
 # - The MNIST CNN (models/mnist_softmax.onnx) reads the cortical voltages
 #   and drives a row of ten digit cells in front, 0 to 9 from left to
-#   right.
+#   right. The digit row stands `digit_row_z` in front of the cortex: the
+#   Models window draws a model's layers 250 µm apart going back from the
+#   cells it drives, so the CNN's layers fill the gap and the scene reads
+#   back to front as reticular cell, relay, cortex, CNN, digits.
 #
 # The brain-state model (models/brain_state.onnx, made by make_models.py)
 # has one live slider in the Models window, `arousal`. Awake (1), it
@@ -136,6 +139,9 @@ let reticular = 2 * side * side in
 let first_digit = reticular + 1 in
 let soma = fun n => { neuron = n, segment = 1 } in
 let grid_x = fun p => ((p % side) - side / 2) * 0.04 in
+# The CNN is about 14 layers deep, so this keeps its deepest layer just in
+# front of the cortex.
+let digit_row_z = 3.75 in
 let grid_y = fun p => 0.6 - (std.number.floor (p / side)) * 0.04 in
 
 # The CNN's calibration: cortical voltages from an unlit pixel's (black) to
@@ -174,7 +180,7 @@ let cortex_white_mv = -53.0 in
         std.array.map (fun p => { neuron = relay_cell, location = { x_mm = grid_x p, y_mm = grid_y p, z_mm = -0.5 }, stimulator_segments = [] }) pixels
         @ std.array.map (fun p => { neuron = cortical_cell, location = { x_mm = grid_x p, y_mm = grid_y p, z_mm = 0.0 }, stimulator_segments = [] }) pixels
         @ [{ neuron = hh_cell 40.0, location = { x_mm = 0.0, y_mm = 0.0, z_mm = -1.0 }, stimulator_segments = [{ segment = 1, stimulator = pacing }] }]
-        @ std.array.map (fun d => { neuron = hh_cell 25.0, location = { x_mm = (d - 4.5) * 0.12, y_mm = -0.65, z_mm = 0.3 }, stimulator_segments = [] }) digits,
+        @ std.array.map (fun d => { neuron = hh_cell 25.0, location = { x_mm = (d - 4.5) * 0.12, y_mm = -0.65, z_mm = digit_row_z }, stimulator_segments = [] }) digits,
 
       # The reticular synapses come first (indices 0-783): the brain-state
       # model gates them by index.
